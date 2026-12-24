@@ -81,6 +81,14 @@ class FirebaseAdminService:
                 elif self.config.USE_FIREBASE_EMULATORS:
                     # Anonymous credentials work smoothly against local Firebase Emulators
                     self.app = firebase_admin.initialize_app(options=options)
+                elif self.config.ENV.lower() == "development":
+                    self.init_error = (
+                        "Firebase Admin is not configured. Set USE_FIREBASE_EMULATORS=true "
+                        "or provide GOOGLE_APPLICATION_CREDENTIALS or "
+                        "FIREBASE_SERVICE_ACCOUNT_JSON."
+                    )
+                    logger.info("%s", self.init_error)
+                    return
                 else:
                     # Fallback to Application Default Credentials (e.g. Cloud Run / GCP)
                     self.app = firebase_admin.initialize_app(options=options)
