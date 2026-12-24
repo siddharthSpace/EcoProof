@@ -1,0 +1,1 @@
+"""EcoProof Flask blueprints."""

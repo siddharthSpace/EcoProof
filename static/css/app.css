@@ -1,0 +1,141 @@
+:root {
+  --eco-primary: #15803d;
+  --eco-primary-dark: #14532d;
+  --eco-accent: #0d9488;
+  --eco-surface: #f8faf9;
+  --eco-card-border: #dce7e0;
+  --eco-muted: #5b6d62;
+}
+
+body {
+  background-color: var(--eco-surface);
+  color: #16241b;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1 0 auto;
+}
+
+.eco-navbar {
+  background: linear-gradient(135deg, #0f3d21 0%, #14532d 55%, #0f766e 100%);
+  box-shadow: 0 2px 12px rgba(15, 61, 33, 0.16);
+}
+
+.eco-hero {
+  background:
+    radial-gradient(circle at 85% 20%, rgba(13, 148, 136, 0.18), transparent 42%),
+    radial-gradient(circle at 12% 80%, rgba(21, 128, 61, 0.16), transparent 45%),
+    linear-gradient(160deg, #ffffff 0%, #eff7f2 100%);
+  border: 1px solid var(--eco-card-border);
+  border-radius: 1.25rem;
+}
+
+.eco-card {
+  background: #ffffff;
+  border: 1px solid var(--eco-card-border);
+  border-radius: 1rem;
+  box-shadow: 0 4px 16px rgba(20, 83, 45, 0.05);
+}
+
+.eco-kpi {
+  border-left: 4px solid var(--eco-primary);
+}
+
+.eco-kpi.teal {
+  border-left-color: var(--eco-accent);
+}
+
+.eco-kpi.amber {
+  border-left-color: #d97706;
+}
+
+.eco-kpi.slate {
+  border-left-color: #475569;
+}
+
+.role-badge-admin {
+  background-color: #7c2d12;
+  color: #fff;
+}
+
+.role-badge-recycler {
+  background-color: #0f766e;
+  color: #fff;
+}
+
+.role-badge-user {
+  background-color: #15803d;
+  color: #fff;
+}
+
+.status-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 0.3em 0.7em;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.status-pending, .status-created { background: #fef3c7; color: #92400e; }
+.status-assigned, .status-collected { background: #dbeafe; color: #1e40af; }
+.status-before_processing { background: #ede9fe; color: #5b21b6; }
+.status-in_process { background: #ffedd5; color: #9a3412; }
+.status-after_processing, .status-batched { background: #ccfbf1; color: #115e59; }
+.status-recycled { background: #dcfce7; color: #166534; }
+.status-cancelled { background: #fee2e2; color: #991b1b; }
+
+.evidence-thumb {
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+  border-radius: 0.65rem;
+  border: 1px solid var(--eco-card-border);
+}
+
+.qr-frame {
+  background: #ffffff;
+  border: 1px solid var(--eco-card-border);
+  border-radius: 0.9rem;
+  padding: 0.75rem;
+  display: inline-block;
+}
+
+.stage-step {
+  border: 1px solid var(--eco-card-border);
+  border-radius: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  background: #ffffff;
+  font-size: 0.86rem;
+}
+
+.stage-step.done {
+  border-color: var(--eco-primary);
+  background: #f0fdf4;
+  color: var(--eco-primary-dark);
+  font-weight: 600;
+}
+
+.btn-eco {
+  background-color: var(--eco-primary);
+  border-color: var(--eco-primary);
+  color: #ffffff;
+}
+
+.btn-eco:hover, .btn-eco:focus {
+  background-color: var(--eco-primary-dark);
+  border-color: var(--eco-primary-dark);
+  color: #ffffff;
+}
+
+.eco-footer {
+  border-top: 1px solid var(--eco-card-border);
+  background: #ffffff;
+  color: var(--eco-muted);
+  font-size: 0.88rem;
+}

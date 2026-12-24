@@ -1,0 +1,585 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — EcoProof (Traceable E-Waste Recycling Proof)
+// ===============================================================
+//
+// Authority Model:
+//   - Primary authority: Firebase Auth custom claim `request.auth.token.role`
+//     in ['user', 'recycler', 'admin'].
+//   - Admin privileges (`isAdmin()`) STRICTLY require the Auth custom claim
+//     `request.auth.token.role == 'admin'`. Firestore document fields are
+//     NEVER trusted for admin elevation.
+//   - Operational recycler checks (`isRecycler()`) accept custom claim
+//     `role == 'recycler'` with a safe fallback read of
+//     `users/{request.auth.uid}.data.role == 'recycler'` (which only an
+//     admin or Admin SDK can write). Missing profile docs never crash evaluation.
+//
+// Collection: users/{uid}
+// Document ID: Firebase Auth UID
+// Contains PII (email, phoneNumber) -> read restricted to owner or admin.
+// Fields:
+//   - uid: string (required, immutable, == doc ID, 1..128 chars)
+//   - role: string (required, enum ['user','recycler','admin']; client create MUST be 'user'; immutable for non-admin)
+//   - displayName: string (required, 1..100 chars)
+//   - email: string (optional, nullable, valid email <= 254 chars; immutable for non-admin)
+//   - phoneNumber: string (optional, nullable, 0..30 chars)
+//   - organization: string (optional, nullable, 0..150 chars)
+//   - createdAt: timestamp (required, immutable, recent on client create)
+//   - updatedAt: timestamp (required, recent on client create/update)
+//
+// Collection: requests/{requestId}
+// Document ID: auto-generated or deterministic request ID
+// Fields:
+//   - ownerUid: string (required, immutable, 1..128 chars)
+//   - ownerDisplayName: string (optional, nullable, 0..100 chars) - non-PII display label
+//   - assignedRecyclerUid: string | null (required, null on create, 1..128 chars if string)
+//   - assignedRecyclerName: string | null (optional, null on create, 0..100 chars if string)
+//   - batchId: string | null (required, null on create, 1..128 chars if string)
+//   - status: string (required, enum ['pending','assigned','collected','batched','cancelled'])
+//   - category: string (required, enum ['laptops','smartphones','batteries','appliances','monitors','mixed','other'])
+//   - description: string (required, 1..1000 chars)
+//   - pickupAddress: string (required, 1..300 chars)
+//   - estimatedWeightKg: number (required, > 0 && <= 50000)
+//   - geo: map | null (optional, keys strictly ['lat','lng'], lat in [-90,90], lng in [-180,180])
+//   - createdAt: timestamp (required, immutable, recent on client create)
+//   - updatedAt: timestamp (required, recent on client create/update)
+//
+// Collection: batches/{batchId}
+// Document ID: batch ID (e.g., EP-2026-0001)
+// Delete is denied from all clients (immutable audit chain; Admin SDK only).
+// Fields:
+//   - batchCode: string (optional, nullable, 1..64 chars)
+//   - status: string (required, enum ['created','collected','before_processing','in_process','after_processing','recycled'])
+//   - assignedRecyclerUid: string | null (required, 1..128 chars if string)
+//   - assignedRecyclerName: string | null (optional, 0..100 chars if string)
+//   - ownerUids: list<string> (required, max 100 items)
+//   - requestIds: list<string> (optional, max 200 items)
+//   - totalEstimatedWeightKg: number (optional, >= 0 && <= 500000)
+//   - facilityName: string | null (optional, 0..150 chars if string)
+//   - receiptUrl: string | null (optional, http(s) URL <= 2048 chars if string)
+//   - receiptStoragePath: string | null (optional, scoped to receipts/{batchId}/{fileName} <= 300 chars)
+//   - internalNotes: string | null (optional, 0..2000 chars if string)
+//   - publicVerified: bool (optional)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required, recent on recycler update)
+//
+// Subcollection: batches/{batchId}/evidence/{evidenceId}
+// Document ID: auto-generated or deterministic evidence ID
+// Append-only: update and delete are denied from all clients.
+// Fields:
+//   - batchId: string (required, immutable, == path batchId, 1..128 chars)
+//   - stage: string (required, enum ['before_processing','in_process','after_processing','receipt'])
+//   - contentType: string (required, enum ['image/jpeg','image/png','image/webp','application/pdf']; PDF ONLY for stage == 'receipt')
+//   - fileSizeBytes: int (required, > 0 && <= 10485760 [10 MB])
+//   - storagePath: string (required, <= 300 chars, scoped to receipts/{batchId}/... or evidence/{batchId}/{stage}/...)
+//   - downloadUrl: string (required, http(s) URL <= 2048 chars)
+//   - caption: string | null (optional, 0..300 chars if string)
+//   - uploadedByUid: string (required, immutable, == request.auth.uid, 1..128 chars)
+//   - geo: map | null (optional, keys strictly ['lat','lng'], lat in [-90,90], lng in [-180,180])
+//   - capturedAt: timestamp | null (optional)
+//   - createdAt: timestamp (required, immutable, recent on non-admin create)
+//
+// Collection: publicBatches/{batchId}
+// Public QR verification projection written strictly by trusted Admin SDK backend.
+//   - get: public (by exact batchId only)
+//   - list: denied (prevents scraping/enumeration)
+//   - write: denied from clients
+//
+// Collection: auditLogs/{logId}
+// Immutable security & chain-of-custody log written strictly by Admin SDK backend.
+//   - read: admin only
+//   - write: denied from clients
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // Core Auth & RBAC Helper Functions
+    // ---------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function claimRole() {
+      return isSignedIn() ? request.auth.token.get('role', '') : '';
+    }
+
+    function userProfilePath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    // Strict admin check: ONLY trust Firebase Auth custom claims.
+    // Prevents any possibility of privilege escalation via Firestore documents.
+    function isAdmin() {
+      return isSignedIn() && claimRole() == 'admin';
+    }
+
+    // Effective role for operational checks.
+    // Prefers custom claim; falls back to users/{uid}.role ONLY for non-admin
+    // operational role ('recycler'). Missing profile docs safely resolve to 'user'.
+    function userRole() {
+      return !isSignedIn()
+        ? ''
+        : (claimRole() in ['user', 'recycler', 'admin']
+            ? claimRole()
+            : (exists(userProfilePath(request.auth.uid))
+                && get(userProfilePath(request.auth.uid)).data.get('role', '') == 'recycler'
+              ? 'recycler'
+              : 'user'));
+    }
+
+    function isRecycler() {
+      return isSignedIn() && userRole() == 'recycler';
+    }
+
+    function isAssignedRecycler(data) {
+      return isRecycler() &&
+        data.get('assignedRecyclerUid', null) is string &&
+        data.get('assignedRecyclerUid', null) == request.auth.uid;
+    }
+
+    function batchDocPath(batchId) {
+      return /databases/$(database)/documents/batches/$(batchId);
+    }
+
+    function parentBatchExists(batchId) {
+      return exists(batchDocPath(batchId));
+    }
+
+    function parentBatchData(batchId) {
+      return get(batchDocPath(batchId)).data;
+    }
+
+    function isBatchOwner(batchData) {
+      return isSignedIn() &&
+        batchData.get('ownerUids', []) is list &&
+        request.auth.uid in batchData.get('ownerUids', []);
+    }
+
+    // ---------------------------------------------------------------
+    // Generic Schema & Field Validation Helpers
+    // ---------------------------------------------------------------
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function changedKeysOnly(allowed) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowed);
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        isStringInRange(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() > 0 &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") ||
+         url.matches("^http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/.*"));
+    }
+
+    function isRecent(ts) {
+      return ts is timestamp &&
+        ts > request.time - duration.value(5, 'm') &&
+        ts <= request.time;
+    }
+
+    function isValidOptionalGeo(data) {
+      return !('geo' in data) ||
+        data.geo == null ||
+        (data.geo is map &&
+          data.geo.keys().hasAll(['lat', 'lng']) &&
+          data.geo.keys().hasOnly(['lat', 'lng', 'accuracyMeters']) &&
+          data.geo.lat is number && data.geo.lat >= -90 && data.geo.lat <= 90 &&
+          data.geo.lng is number && data.geo.lng >= -180 && data.geo.lng <= 180 &&
+          (!('accuracyMeters' in data.geo) ||
+            (data.geo.accuracyMeters is number &&
+             data.geo.accuracyMeters >= 0 &&
+             data.geo.accuracyMeters <= 100000)));
+    }
+
+    function isValidStringList(data, field, maxItems, maxItemLen) {
+      return data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 ||
+          (data[field][0] is string &&
+            data[field][0].size() > 0 &&
+            data[field][0].size() <= maxItemLen));
+    }
+
+    // Aligns with storage.rules: receipts/{batchId}/{fileName}
+    function isValidReceiptStoragePath(path, batchId) {
+      return path is string &&
+        path.size() > 0 &&
+        path.size() <= 500 &&
+        !path.matches(".*\\.\\..*") &&
+        path.matches("^receipts/[^/]+/[^/]+$") &&
+        path.split('/')[1] == batchId;
+    }
+
+    // Aligns with storage.rules:
+    //   - stage == 'receipt' -> receipts/{batchId}/{fileName}
+    //   - processing stages  -> evidence/{batchId}/{stage}/{fileName}
+    function isValidEvidenceStoragePath(path, batchId, stage) {
+      return path is string &&
+        path.size() > 0 &&
+        path.size() <= 500 &&
+        !path.matches(".*\\.\\..*") &&
+        (
+          (stage == 'receipt' &&
+            path.matches("^receipts/[^/]+/[^/]+$") &&
+            path.split('/')[1] == batchId) ||
+          (stage in ['before_processing', 'in_process', 'after_processing'] &&
+            path.matches("^evidence/[^/]+/[^/]+/[^/]+$") &&
+            path.split('/')[1] == batchId &&
+            path.split('/')[2] == stage)
+        );
+    }
+
+    // ---------------------------------------------------------------
+    // Domain Validators (Called in BOTH create and update rules)
+    // ---------------------------------------------------------------
+    function isValidUser(data, uid) {
+      return hasRequiredFields(['uid', 'role', 'displayName', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields([
+          'uid', 'role', 'displayName', 'email',
+          'phoneNumber', 'organization', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringInRange(data.uid, 1, 128) &&
+        data.uid == uid &&
+        data.role in ['user', 'recycler', 'admin'] &&
+        isStringInRange(data.displayName, 1, 100) &&
+        (!('email' in data) || data.email == null || isValidEmail(data.email)) &&
+        isOptionalNullableString(data, 'phoneNumber', 0, 32) &&
+        isOptionalNullableString(data, 'organization', 0, 150) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt >= data.createdAt;
+    }
+
+    function isValidRequest(data) {
+      return hasRequiredFields([
+          'ownerUid', 'assignedRecyclerUid', 'batchId', 'status',
+          'category', 'description', 'pickupAddress', 'estimatedWeightKg',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'requestId', 'ownerUid', 'ownerDisplayName', 'ownerEmail', 'ownerPhone',
+          'assignedRecyclerUid', 'assignedRecyclerName',
+          'batchId', 'status', 'category', 'description', 'pickupAddress',
+          'estimatedWeightKg', 'geo', 'createdAt', 'updatedAt'
+        ]) &&
+        isOptionalNullableString(data, 'requestId', 1, 128) &&
+        isStringInRange(data.ownerUid, 1, 128) &&
+        isOptionalNullableString(data, 'ownerDisplayName', 0, 100) &&
+        (!('ownerEmail' in data) || data.ownerEmail == null || data.ownerEmail == '' || isValidEmail(data.ownerEmail)) &&
+        isOptionalNullableString(data, 'ownerPhone', 0, 32) &&
+        (data.assignedRecyclerUid == null || isStringInRange(data.assignedRecyclerUid, 1, 128)) &&
+        isOptionalNullableString(data, 'assignedRecyclerName', 0, 100) &&
+        (data.batchId == null || isStringInRange(data.batchId, 1, 128)) &&
+        data.status in ['pending', 'assigned', 'collected', 'batched', 'cancelled'] &&
+        data.category in ['laptops', 'smartphones', 'batteries', 'appliances', 'monitors', 'mixed', 'other'] &&
+        isStringInRange(data.description, 1, 1000) &&
+        isStringInRange(data.pickupAddress, 1, 300) &&
+        data.estimatedWeightKg is number &&
+        data.estimatedWeightKg > 0 &&
+        data.estimatedWeightKg <= 50000 &&
+        isValidOptionalGeo(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt >= data.createdAt;
+    }
+
+    // Monotonic forward state transitions for assigned recyclers on requests
+    function isValidRecyclerRequestTransition(prevStatus, nextStatus) {
+      return nextStatus in ['assigned', 'collected', 'batched'] && (
+        (prevStatus == 'assigned' && nextStatus in ['assigned', 'collected']) ||
+        (prevStatus == 'collected' && nextStatus in ['collected', 'batched']) ||
+        (prevStatus == 'batched' && nextStatus == 'batched')
+      );
+    }
+
+    function isValidBatch(data, batchId) {
+      return hasRequiredFields([
+          'status', 'assignedRecyclerUid', 'ownerUids', 'createdAt', 'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'batchId', 'batchCode', 'category', 'collectionWeightKg', 'status',
+          'assignedRecyclerUid', 'assignedRecyclerName',
+          'ownerUids', 'requestIds', 'totalEstimatedWeightKg', 'facilityName',
+          'receiptUrl', 'receiptStoragePath', 'internalNotes', 'publicVerified',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('batchId' in data) || (isStringInRange(data.batchId, 1, 128) && data.batchId == batchId)) &&
+        isOptionalNullableString(data, 'batchCode', 1, 64) &&
+        (!('category' in data) || data.category in [
+          'laptops', 'smartphones', 'batteries', 'appliances', 'monitors', 'mixed', 'other'
+        ]) &&
+        (!('collectionWeightKg' in data) || (
+          data.collectionWeightKg is number &&
+          data.collectionWeightKg > 0 &&
+          data.collectionWeightKg <= 100000
+        )) &&
+        isOptionalNullableString(data, 'createdByUid', 1, 128) &&
+        data.status in [
+          'created', 'collected', 'before_processing',
+          'in_process', 'after_processing', 'recycled'
+        ] &&
+        (data.assignedRecyclerUid == null || isStringInRange(data.assignedRecyclerUid, 1, 128)) &&
+        isOptionalNullableString(data, 'assignedRecyclerName', 0, 100) &&
+        isValidStringList(data, 'ownerUids', 100, 128) &&
+        (!('requestIds' in data) || isValidStringList(data, 'requestIds', 200, 128)) &&
+        (!('totalEstimatedWeightKg' in data) || (
+          data.totalEstimatedWeightKg is number &&
+          data.totalEstimatedWeightKg >= 0 &&
+          data.totalEstimatedWeightKg <= 500000
+        )) &&
+        isOptionalNullableString(data, 'facilityName', 0, 150) &&
+        (!('receiptUrl' in data) || data.receiptUrl == null || isValidUrl(data.receiptUrl)) &&
+        (!('receiptStoragePath' in data) || data.receiptStoragePath == null ||
+          isValidReceiptStoragePath(data.receiptStoragePath, batchId)) &&
+        isOptionalNullableString(data, 'internalNotes', 0, 2000) &&
+        (!('publicVerified' in data) || data.publicVerified is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt >= data.createdAt;
+    }
+
+    // Monotonic forward state transitions for assigned recyclers on batches.
+    // Staying in the same status is allowed so receipt/notes can be attached.
+    function isValidBatchStatusTransition(prevStatus, nextStatus) {
+      return nextStatus in [
+        'created', 'collected', 'before_processing',
+        'in_process', 'after_processing', 'recycled'
+      ] && (
+        (prevStatus == 'created' && nextStatus in ['created', 'collected']) ||
+        (prevStatus == 'collected' && nextStatus in ['collected', 'before_processing']) ||
+        (prevStatus == 'before_processing' && nextStatus in ['before_processing', 'in_process']) ||
+        (prevStatus == 'in_process' && nextStatus in ['in_process', 'after_processing']) ||
+        (prevStatus == 'after_processing' && nextStatus in ['after_processing', 'recycled']) ||
+        (prevStatus == 'recycled' && nextStatus == 'recycled')
+      );
+    }
+
+    function isValidEvidence(data, batchId) {
+      return hasRequiredFields([
+          'batchId', 'stage', 'contentType', 'fileSizeBytes',
+          'storagePath', 'downloadUrl', 'uploadedByUid', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'evidenceId', 'batchId', 'stage', 'contentType', 'fileSizeBytes',
+          'storagePath', 'downloadUrl', 'caption', 'uploadedByUid', 'uploadedByRole',
+          'geo', 'capturedAt', 'createdAt'
+        ]) &&
+        isOptionalNullableString(data, 'evidenceId', 1, 128) &&
+        (!('uploadedByRole' in data) || data.uploadedByRole in ['user', 'recycler', 'admin']) &&
+        isStringInRange(data.batchId, 1, 128) &&
+        data.batchId == batchId &&
+        data.stage in ['before_processing', 'in_process', 'after_processing', 'receipt'] &&
+        data.contentType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] &&
+        // PDFs are permitted ONLY for recycling receipts / certificates.
+        (data.contentType != 'application/pdf' || data.stage == 'receipt') &&
+        data.fileSizeBytes is int &&
+        data.fileSizeBytes > 0 &&
+        data.fileSizeBytes <= 10485760 &&
+        isValidEvidenceStoragePath(data.storagePath, batchId, data.stage) &&
+        isValidUrl(data.downloadUrl) &&
+        isOptionalNullableString(data, 'caption', 0, 300) &&
+        isStringInRange(data.uploadedByUid, 1, 128) &&
+        isValidOptionalGeo(data) &&
+        (!('capturedAt' in data) || data.capturedAt == null || data.capturedAt is timestamp) &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------------
+    // 1. users/{uid} — Strict PII isolation
+    // ---------------------------------------------------------------
+    match /users/{uid} {
+      // Only the profile owner or an admin may read user profiles (protects email/phone).
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Owner can self-register ONLY with role == 'user' (prevents self-elevation).
+      allow create: if isValidUser(request.resource.data, uid) && (
+        (isOwner(uid) &&
+          uidUnchanged() &&
+          request.resource.data.role == 'user' &&
+          isRecent(request.resource.data.createdAt) &&
+          isRecent(request.resource.data.updatedAt)) ||
+        isAdmin()
+      );
+
+      // Owner may update non-privileged profile fields only.
+      // uid, role, createdAt, and email are strictly immutable for non-admins.
+      allow update: if isValidUser(request.resource.data, uid) && (
+        (isOwner(uid) &&
+          uidNotModified() &&
+          changedKeysOnly(['displayName', 'phoneNumber', 'organization', 'updatedAt']) &&
+          areImmutableFieldsUnchanged(['uid', 'role', 'createdAt', 'email']) &&
+          isRecent(request.resource.data.updatedAt)) ||
+        (isAdmin() &&
+          areImmutableFieldsUnchanged(['uid', 'createdAt']))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------
+    // 2. requests/{requestId} — E-waste pickup requests
+    // ---------------------------------------------------------------
+    match /requests/{requestId} {
+      allow read: if isAdmin() ||
+        (isSignedIn() && resource.data.ownerUid == request.auth.uid) ||
+        isAssignedRecycler(resource.data);
+
+      allow create: if isSignedIn() &&
+        isValidRequest(request.resource.data) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.assignedRecyclerUid == null &&
+        (!('assignedRecyclerName' in request.resource.data) ||
+          request.resource.data.assignedRecyclerName == null) &&
+        request.resource.data.batchId == null &&
+        isRecent(request.resource.data.createdAt) &&
+        isRecent(request.resource.data.updatedAt);
+
+      allow update: if isValidRequest(request.resource.data) &&
+        areImmutableFieldsUnchanged(['requestId', 'ownerUid', 'createdAt']) && (
+          // Admin may assign recycler, attach batchId, and update status/details.
+          isAdmin() ||
+          // Assigned recycler may advance operational status and updatedAt only.
+          (isAssignedRecycler(resource.data) &&
+            changedKeysOnly(['status', 'updatedAt']) &&
+            isValidRecyclerRequestTransition(resource.data.status, request.resource.data.status) &&
+            isRecent(request.resource.data.updatedAt)) ||
+          // Owner may edit details or cancel ONLY while current status is 'pending'.
+          (isSignedIn() &&
+            resource.data.ownerUid == request.auth.uid &&
+            resource.data.status == 'pending' &&
+            changedKeysOnly(['status', 'description', 'pickupAddress', 'estimatedWeightKg', 'updatedAt']) &&
+            request.resource.data.status in ['pending', 'cancelled'] &&
+            isRecent(request.resource.data.updatedAt))
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------
+    // 3. batches/{batchId} — Chain-of-custody recycling batches
+    // ---------------------------------------------------------------
+    match /batches/{batchId} {
+      allow read: if isAdmin() ||
+        isAssignedRecycler(resource.data) ||
+        isBatchOwner(resource.data);
+
+      allow create: if isAdmin() &&
+        isValidBatch(request.resource.data, batchId);
+
+      allow update: if isValidBatch(request.resource.data, batchId) &&
+        areImmutableFieldsUnchanged(['batchId', 'createdByUid', 'createdAt']) && (
+          isAdmin() ||
+          (isAssignedRecycler(resource.data) &&
+            changedKeysOnly([
+              'status', 'receiptUrl', 'receiptStoragePath', 'internalNotes', 'updatedAt'
+            ]) &&
+            isValidBatchStatusTransition(resource.data.status, request.resource.data.status) &&
+            isRecent(request.resource.data.updatedAt))
+        );
+
+      // Immutable audit chain: disallow client deletion (Admin SDK only).
+      allow delete: if false;
+
+      // -------------------------------------------------------------
+      // 4. batches/{batchId}/evidence/{evidenceId} — Append-only proof
+      // -------------------------------------------------------------
+      match /evidence/{evidenceId} {
+        allow read: if parentBatchExists(batchId) && (
+          isAdmin() ||
+          isAssignedRecycler(parentBatchData(batchId)) ||
+          isBatchOwner(parentBatchData(batchId))
+        );
+
+        allow create: if parentBatchExists(batchId) &&
+          (isAdmin() || isAssignedRecycler(parentBatchData(batchId))) &&
+          isValidEvidence(request.resource.data, batchId) &&
+          request.resource.data.uploadedByUid == request.auth.uid &&
+          (!('uploadedByRole' in request.resource.data) ||
+            request.resource.data.uploadedByRole == (isAdmin() ? 'admin' : 'recycler')) &&
+          (isAdmin() || isRecent(request.resource.data.createdAt));
+
+        // Append-only evidence trail: disallow client mutation or deletion.
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------------------------------------------------------------
+    // 5. publicBatches/{batchId} — Public QR verification projection
+    // ---------------------------------------------------------------
+    match /publicBatches/{batchId} {
+      // Allow direct lookup by batch ID for QR scanning.
+      allow get: if true;
+      // Block collection listing/enumeration to prevent scraping.
+      allow list: if false;
+      // Managed strictly by trusted Admin SDK backend (prevents PII injection).
+      allow create, update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // 6. auditLogs/{logId} — Admin-only audit trail
+    // ---------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      // Written strictly by trusted Admin SDK backend.
+      allow create, update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // 7. Default deny catch-all
+    // ---------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
