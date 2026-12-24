@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Verify Batch {{ batch_id }} — EcoProof{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <div class="eco-card p-4 p-md-5 mb-4">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+          <span class="badge bg-success-subtle text-success border border-success-subtle mb-2">
+            <i class="bi bi-shield-check me-1"></i>Public Partner Verification &bull; PII-Free
+          </span>
+          <h1 class="h3 fw-bold font-monospace mb-1">{{ batch_id }}</h1>
+          <p class="small text-muted mb-0">Traceability record served from sanitized <code>publicBatches</code> projection.</p>
+        </div>
+        <form data-qr-lookup-form class="d-flex gap-2">
+          <input type="text" name="batchId" class="form-control form-control-sm" placeholder="Check another ID" required>
+          <button type="submit" class="btn btn-sm btn-outline-success text-nowrap">Lookup</button>
+        </form>
+      </div>
+
+      {% if error_message %}
+      <div class="alert alert-warning">{{ error_message }}</div>
+      {% elif not batch %}
+      <div class="text-center py-4">
+        <i class="bi bi-search fs-1 text-muted"></i>
+        <h2 class="h5 mt-2">Batch Not Found</h2>
+        <p class="text-muted small mb-0">No public verification record exists for <code>{{ batch_id }}</code>.</p>
+      </div>
+      {% else %}
+      <div class="row g-3 mb-4">
+        <div class="col-md-3 col-6">
+          <div class="border rounded-3 p-3 h-100">
+            <div class="small text-muted">Status</div>
+            <div class="mt-1"><span class="status-pill status-{{ batch.status }}">{{ batch.status | replace('_', ' ') }}</span></div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6">
+          <div class="border rounded-3 p-3 h-100">
+            <div class="small text-muted">Collected Weight</div>
+            <div class="h5 fw-bold mb-0 mt-1">{{ batch.collectionWeightKg }} kg</div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6">
+          <div class="border rounded-3 p-3 h-100">
+            <div class="small text-muted">Category</div>
+            <div class="h6 fw-bold text-capitalize mb-0 mt-1">{{ batch.category }}</div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6">
+          <div class="border rounded-3 p-3 h-100">
+            <div class="small text-muted">Assigned Recycler</div>
+            <div class="small fw-bold mt-1">{{ batch.assignedRecyclerName }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stage Checklist -->
+      <h2 class="h6 fw-bold mb-2">Processing Stage Proof</h2>
+      <div class="row g-2 mb-4">
+        {% set done_stages = batch.stagesCompleted or [] %}
+        {% for stage_key, label in (('before_processing', 'Before Processing'), ('in_process', 'In Process'), ('after_processing', 'After Processing')) %}
+        <div class="col-md-4">
+          <div class="stage-step {% if stage_key in done_stages %}done{% endif %} d-flex align-items-center justify-content-between">
+            <span>{{ label }}</span>
+            {% if stage_key in done_stages %}
+              <i class="bi bi-check-circle-fill text-success"></i>
+            {% else %}
+              <i class="bi bi-clock text-muted"></i>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      {% if batch.hasReceipt %}
+      <div class="alert alert-success d-flex align-items-center gap-2 py-2 small">
+        <i class="bi bi-receipt-cutoff fs-5"></i>
+        <span>Verified collection receipt is on file for this batch (private document withheld from public lookup).</span>
+      </div>
+      {% endif %}
+
+      <h2 class="h6 fw-bold mb-3">Stage Evidence Gallery ({{ batch.evidenceSummary | length }})</h2>
+      {% if batch.evidenceSummary %}
+      <div class="row g-3">
+        {% for ev in batch.evidenceSummary %}
+        <div class="col-md-4">
+          <div class="border rounded-3 p-2 h-100">
+            <a href="{{ ev.downloadUrl }}" target="_blank" rel="noopener">
+              <img src="{{ ev.downloadUrl }}" alt="{{ ev.stage }}" class="evidence-thumb mb-2">
+            </a>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="status-pill status-{{ ev.stage }}">{{ ev.stage | replace('_', ' ') }}</span>
+            </div>
+            <div class="small fw-semibold">{{ ev.caption or 'Verified stage photo' }}</div>
+            <div class="small text-muted"><i class="bi bi-geo-alt"></i> {{ ev.approxArea }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="small text-muted mb-0">No stage photos have been published yet.</p>
+      {% endif %}
+
+      <div class="mt-4 pt-3 border-top d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 small text-muted">
+        <span>Last updated: {{ batch.updatedAt }}</span>
+        <span>Privacy note: Emails, phone numbers, home addresses, and exact GPS are never published here.</span>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
