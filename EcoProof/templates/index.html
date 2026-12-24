@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}EcoProof — Traceable E-Waste Recycling Proof{% endblock %}
+
+{% block content %}
+<section class="eco-hero p-4 p-md-5 mb-4">
+  <div class="row align-items-center g-4">
+    <div class="col-lg-7">
+      <span class="badge bg-success-subtle text-success border border-success-subtle mb-3">
+        MES IMCC Pune &bull; VS Labs Group 9
+      </span>
+      <h1 class="display-5 fw-bold mb-3">Traceable Proof for Every Gram of E-Waste Recycled.</h1>
+      <p class="lead text-secondary mb-4">
+        End-to-end collection requests, assigned recycler workflows, geo-tagged before/in-process/after evidence photos stored securely in Firebase, and instant PII-free QR verification for partners and citizens.
+      </p>
+      <div class="d-flex flex-wrap gap-2">
+        {% if current_user %}
+        <a href="{{ url_for('main.dashboard') }}" class="btn btn-eco btn-lg px-4">
+          <i class="bi bi-speedometer2 me-2"></i>Open Dashboard
+        </a>
+        <a href="{{ url_for('requests.requests_page') }}" class="btn btn-outline-success btn-lg px-4">
+          Submit Pickup Request
+        </a>
+        {% else %}
+        <a href="{{ url_for('auth.login_page') }}" class="btn btn-eco btn-lg px-4">
+          <i class="bi bi-box-arrow-in-right me-2"></i>Sign In / Register
+        </a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="eco-card p-4">
+        <h2 class="h5 fw-bold mb-2">
+          <i class="bi bi-qr-code-scan text-success me-2"></i>Public Batch Verification
+        </h2>
+        <p class="small text-muted mb-3">
+          Enter a batch ID or scan a recycling crate QR code to inspect batch status, collected weight, assigned recycler, and stage evidence — with zero private PII exposed.
+        </p>
+        <form data-qr-lookup-form class="d-flex gap-2">
+          <input type="text" name="batchId" class="form-control" placeholder="e.g. ECP-2026-0001" required>
+          <button type="submit" class="btn btn-eco text-nowrap">Verify</button>
+        </form>
+        <div class="mt-3 pt-3 border-top small text-muted d-flex flex-wrap gap-3">
+          <span><i class="bi bi-shield-check text-success me-1"></i>Firebase Auth</span>
+          <span><i class="bi bi-database-check text-success me-1"></i>Firestore + Rules</span>
+          <span><i class="bi bi-geo-alt text-success me-1"></i>Geo-tagged Proof</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="eco-card p-4 h-100">
+      <div class="text-success fs-3 mb-2"><i class="bi bi-person-badge"></i></div>
+      <h3 class="h6 fw-bold">1. Multi-Provider Auth &amp; RBAC</h3>
+      <p class="small text-muted mb-0">
+        Sign in with Email/Password, Google Sign-In, or Phone SMS OTP. Flask verifies Firebase ID tokens &amp; custom claims before every protected route (<code>user</code>, <code>recycler</code>, <code>admin</code>).
+      </p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="eco-card p-4 h-100">
+      <div class="text-success fs-3 mb-2"><i class="bi bi-camera"></i></div>
+      <h3 class="h6 fw-bold">2. Geo-Tagged Evidence Storage</h3>
+      <p class="small text-muted mb-0">
+        Assigned recyclers upload before-processing, in-process, and after-processing photos plus receipts to Firebase Storage under strict MIME, size, and ownership rules.
+      </p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="eco-card p-4 h-100">
+      <div class="text-success fs-3 mb-2"><i class="bi bi-patch-check"></i></div>
+      <h3 class="h6 fw-bold">3. PII-Safe QR Verification</h3>
+      <p class="small text-muted mb-0">
+        Each batch gets a downloadable QR code linking to <code>/verify/&lt;batch_id&gt;</code>, backed by a sanitized <code>publicBatches</code> projection that strips emails, phones, and addresses.
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}

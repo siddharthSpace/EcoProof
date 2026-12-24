@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Batch {{ batch.batchId }} — EcoProof{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a href="{{ url_for('batches.batches_page') }}" class="text-decoration-none text-success small">&larr; Back to Batches</a>
+</div>
+
+<div class="row g-4">
+  <!-- Left Column: Metadata, Stage Tracker, Evidence Gallery -->
+  <div class="col-lg-8">
+    <div class="eco-card p-4 mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+          <h1 class="h3 fw-bold font-monospace mb-1">{{ batch.batchId }}</h1>
+          <div class="text-muted small">
+            Category: <strong class="text-capitalize">{{ batch.category }}</strong> &bull;
+            Weight: <strong>{{ batch.collectionWeightKg }} kg</strong> &bull;
+            Recycler: <strong>{{ batch.assignedRecyclerName or 'Pending Assignment' }}</strong>
+          </div>
+        </div>
+        <span class="status-pill status-{{ batch.status }}">{{ batch.status | replace('_', ' ') }}</span>
+      </div>
+
+      {% if can_upload %}
+      <div class="border-top pt-3 mt-3">
+        <form id="batch-status-form" class="row g-2 align-items-end">
+          <div class="col-md-5">
+            <label for="batch-status-select" class="form-label small fw-semibold mb-1">Update Processing Status</label>
+            <select id="batch-status-select" class="form-select form-select-sm">
+              {% for st in batch_statuses %}
+              <option value="{{ st }}" {% if batch.status == st %}selected{% endif %}>{{ st | replace('_', ' ') | title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label for="batch-internal-notes" class="form-label small fw-semibold mb-1">Internal Notes (private)</label>
+            <input type="text" id="batch-internal-notes" class="form-control form-control-sm" value="{{ batch.internalNotes or '' }}" maxlength="1000">
+          </div>
+          <div class="col-md-2 d-grid">
+            <button type="submit" class="btn btn-sm btn-eco">Save</button>
+          </div>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if can_upload %}
+    <!-- Direct Firebase Storage Upload Form -->
+    <div class="eco-card p-4 mb-4">
+      <h2 class="h5 fw-bold mb-1"><i class="bi bi-cloud-arrow-up text-success me-2"></i>Upload Evidence / Receipt</h2>
+      <p class="small text-muted mb-3">
+        Uploads directly to Firebase Storage under strict rules (JPEG/PNG/WEBP for photos; + PDF for receipts; max 10 MB) and updates the sanitized QR verification page.
+      </p>
+      <form id="evidence-upload-form" data-batch-id="{{ batch.batchId }}">
+        <div class="row g-3">
+          <div class="col-md-5">
+            <label for="evidence-stage" class="form-label small fw-semibold">Evidence Stage</label>
+            <select id="evidence-stage" class="form-select" required>
+              <option value="before_processing">Before Processing (photo)</option>
+              <option value="in_process">In Process (photo)</option>
+              <option value="after_processing">After Processing (photo)</option>
+              <option value="receipt">Collection Receipt / Certificate (img/PDF)</option>
+            </select>
+          </div>
+          <div class="col-md-7">
+            <label for="evidence-file" class="form-label small fw-semibold">File</label>
+            <input type="file" id="evidence-file" class="form-control" accept="image/jpeg,image/png,image/webp" required>
+          </div>
+          <div class="col-12">
+            <label for="evidence-caption" class="form-label small fw-semibold">Caption / Notes</label>
+            <input type="text" id="evidence-caption" class="form-control" maxlength="300" placeholder="e.g., Weighing scale check prior to dismantling">
+          </div>
+          <div class="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="evidence-attach-geo" checked>
+              <label class="form-check-label small" for="evidence-attach-geo">Attach GPS coordinates</label>
+              <button type="button" id="capture-geo-btn" class="btn btn-link btn-sm p-0 ms-2">Lock GPS now</button>
+              <span id="geo-status" class="small text-muted ms-2"></span>
+            </div>
+            <button type="submit" id="evidence-submit-btn" class="btn btn-eco">
+              <i class="bi bi-upload me-1"></i>Upload Proof
+            </button>
+          </div>
+          <div class="col-12 d-none" id="upload-progress-wrap">
+            <div class="progress" style="height: 20px;">
+              <div id="upload-progress-bar" class="progress-bar bg-success progress-bar-striped progress-bar-animated" style="width: 0%;">0%</div>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+
+    <!-- Evidence Gallery -->
+    <div class="eco-card p-4">
+      <h2 class="h5 fw-bold mb-3">Submitted Evidence &amp; Receipts ({{ evidence_list | length }})</h2>
+      {% if evidence_list %}
+      <div class="row g-3">
+        {% for ev in evidence_list %}
+        <div class="col-md-6">
+          <div class="border rounded-3 p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="status-pill status-{{ ev.stage }}">{{ ev.stage | replace('_', ' ') }}</span>
+              <span class="small text-muted">{{ (ev.fileSizeBytes / 1024) | round(1) }} KB</span>
+            </div>
+            {% if ev.contentType == 'application/pdf' %}
+            <a href="{{ ev.downloadUrl }}" target="_blank" rel="noopener" class="d-flex align-items-center justify-content-center bg-light rounded-3 text-decoration-none text-danger mb-2" style="height: 190px;">
+              <div class="text-center">
+                <i class="bi bi-file-earmark-pdf fs-1"></i>
+                <div class="small mt-1">Open PDF Receipt</div>
+              </div>
+            </a>
+            {% else %}
+            <a href="{{ ev.downloadUrl }}" target="_blank" rel="noopener">
+              <img src="{{ ev.downloadUrl }}" alt="{{ ev.stage }}" class="evidence-thumb mb-2">
+            </a>
+            {% endif %}
+            <div class="small fw-semibold">{{ ev.caption or 'No caption provided' }}</div>
+            <div class="small text-muted mt-1">
+              {% if ev.geo and ev.geo.lat is defined %}
+              <i class="bi bi-geo-alt text-success"></i> {{ ev.geo.lat }}, {{ ev.geo.lng }}
+              {% else %}
+              <i class="bi bi-geo-alt"></i> No GPS attached
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0">No evidence photos or receipts uploaded for this batch yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right Column: QR Code Card -->
+  <div class="col-lg-4">
+    <div class="eco-card p-4 text-center sticky-lg-top" style="top: 84px;">
+      <h2 class="h6 fw-bold mb-1">QR Verification Code</h2>
+      <p class="small text-muted mb-3">Scan or share with partners &amp; auditors (no private PII exposed).</p>
+      <div class="qr-frame mb-3">
+        <img src="{{ url_for('main.verify_batch_qr', batch_id=batch.batchId) }}" alt="QR code for {{ batch.batchId }}" width="210" height="210">
+      </div>
+      <div class="small font-monospace text-break text-muted mb-3">{{ verify_url }}</div>
+      <div class="d-grid gap-2">
+        <a href="{{ url_for('main.verify_batch', batch_id=batch.batchId) }}" target="_blank" class="btn btn-eco btn-sm">
+          <i class="bi bi-box-arrow-up-right me-1"></i>Open Public Verification Page
+        </a>
+        <a href="{{ url_for('main.verify_batch_qr', batch_id=batch.batchId) }}" download="EcoProof-{{ batch.batchId }}.png" class="btn btn-outline-success btn-sm">
+          <i class="bi bi-download me-1"></i>Download QR PNG
+        </a>
+      </div>
+      {% if batch.receiptUrl %}
+      <div class="mt-3 pt-3 border-top">
+        <a href="{{ batch.receiptUrl }}" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm w-100">
+          <i class="bi bi-receipt me-1"></i>View Latest Receipt
+        </a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if can_upload %}
+<script type="module" src="{{ url_for('static', filename='js/evidence-upload.js') }}"></script>
+<script type="module">
+  import { apiFetch, showToast } from "{{ url_for('static', filename='js/app-ui.js') }}";
+  document.getElementById("batch-status-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const batchId = {{ batch.batchId | tojson }};
+      await apiFetch(`/api/batches/${encodeURIComponent(batchId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: document.getElementById("batch-status-select").value,
+          internalNotes: document.getElementById("batch-internal-notes").value.trim(),
+        }),
+      });
+      showToast("Batch status updated!", "success");
+      setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

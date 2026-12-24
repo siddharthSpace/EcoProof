@@ -1,0 +1,31 @@
+# Secrets & Local Config
+.env
+*.env
+!.env.example
+*service-account*.json
+*firebase-adminsdk*.json
+credentials.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+instance/
+*.log
+
+# Node / Firebase Emulators
+node_modules/
+firebase-debug.log*
+firestore-debug.log*
+storage-debug.log*
+ui-debug.log*
+.firebase/
+emulator-data/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

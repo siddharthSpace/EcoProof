@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Sign In — EcoProof{% endblock %}
+
+{% block content %}
+<input type="hidden" id="auth-next-url" value="{{ next_url }}">
+
+<div class="row justify-content-center">
+  <div class="col-lg-6 col-md-8">
+    <div class="eco-card p-4 p-md-5">
+      <div class="text-center mb-4">
+        <i class="bi bi-recycle display-5 text-success"></i>
+        <h1 class="h3 fw-bold mt-2 mb-1">Sign in to EcoProof</h1>
+        <p class="text-muted small mb-0">Email/Password, Google Sign-In, or Phone OTP via Firebase Authentication</p>
+      </div>
+
+      <div id="auth-status-alert" class="alert d-none" role="alert"></div>
+
+      <!-- Google Sign-In -->
+      <div class="d-grid mb-3">
+        <button id="google-signin-btn" type="button" class="btn btn-outline-dark btn-lg d-flex align-items-center justify-content-center gap-2">
+          <i class="bi bi-google text-danger"></i>
+          <span>Continue with Google</span>
+        </button>
+      </div>
+
+      <div class="text-center text-muted small my-3">OR</div>
+
+      <!-- Tabs: Email Sign In / Register / Phone OTP -->
+      <ul class="nav nav-pills nav-fill mb-3" id="authTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active" id="tab-signin" data-bs-toggle="pill" data-bs-target="#pane-signin" type="button" role="tab">Email Sign In</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-signup" data-bs-toggle="pill" data-bs-target="#pane-signup" type="button" role="tab">Register</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-phone" data-bs-toggle="pill" data-bs-target="#pane-phone" type="button" role="tab">Phone OTP</button>
+        </li>
+      </ul>
+
+      <div class="tab-content">
+        <!-- Email Sign In -->
+        <div class="tab-pane fade show active" id="pane-signin" role="tabpanel">
+          <form id="email-signin-form">
+            <div class="mb-3">
+              <label for="signin-email" class="form-label">Email address</label>
+              <input type="email" class="form-control" id="signin-email" autocomplete="email" required>
+            </div>
+            <div class="mb-3">
+              <label for="signin-password" class="form-label">Password</label>
+              <input type="password" class="form-control" id="signin-password" autocomplete="current-password" required>
+            </div>
+            <div class="d-grid">
+              <button type="submit" class="btn btn-eco btn-lg">Sign In</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Email Register -->
+        <div class="tab-pane fade" id="pane-signup" role="tabpanel">
+          <form id="email-signup-form">
+            <div class="mb-3">
+              <label for="signup-name" class="form-label">Full Name</label>
+              <input type="text" class="form-control" id="signup-name" maxlength="100" required>
+            </div>
+            <div class="mb-3">
+              <label for="signup-org" class="form-label">Organization / College (optional)</label>
+              <input type="text" class="form-control" id="signup-org" maxlength="120" placeholder="e.g. MES IMCC Pune">
+            </div>
+            <div class="mb-3">
+              <label for="signup-email" class="form-label">Email address</label>
+              <input type="email" class="form-control" id="signup-email" autocomplete="email" required>
+            </div>
+            <div class="mb-3">
+              <label for="signup-password" class="form-label">Password (min. 6 characters)</label>
+              <input type="password" class="form-control" id="signup-password" minlength="6" autocomplete="new-password" required>
+            </div>
+            <div class="d-grid">
+              <button type="submit" class="btn btn-eco btn-lg">Create Account</button>
+            </div>
+            <p class="small text-muted mt-2 mb-0">
+              New accounts start with the <code>user</code> role. Admins assign <code>recycler</code> or <code>admin</code> roles securely server-side.
+            </p>
+          </form>
+        </div>
+
+        <!-- Phone Auth (SMS OTP) -->
+        <div class="tab-pane fade" id="pane-phone" role="tabpanel">
+          <form id="phone-send-otp-form" class="mb-3">
+            <div class="mb-3">
+              <label for="phone-number" class="form-label">Phone Number (E.164 format)</label>
+              <input type="tel" class="form-control" id="phone-number" placeholder="+919876543210" required>
+              <div class="form-text">Include country code (e.g. <code>+91</code> for India). For dev, configure test phone numbers in Firebase Console.</div>
+            </div>
+            <div id="recaptcha-container" class="mb-3"></div>
+            <div class="d-grid">
+              <button type="submit" class="btn btn-outline-success">Send OTP Code</button>
+            </div>
+          </form>
+
+          <div id="phone-otp-section" class="d-none border-top pt-3">
+            <form id="phone-verify-otp-form">
+              <div class="mb-2">
+                <label for="phone-display-name" class="form-label">Display Name (first sign-in)</label>
+                <input type="text" class="form-control" id="phone-display-name" maxlength="100" placeholder="Optional">
+              </div>
+              <div class="mb-3">
+                <label for="phone-otp-code" class="form-label">6-Digit OTP Code</label>
+                <input type="text" class="form-control" id="phone-otp-code" inputmode="numeric" maxlength="6" placeholder="123456" required>
+              </div>
+              <div class="d-grid">
+                <button type="submit" class="btn btn-eco">Verify OTP &amp; Sign In</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ url_for('static', filename='js/auth-client.js') }}"></script>
+{% endblock %}

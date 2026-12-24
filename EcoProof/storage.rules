@@ -1,0 +1,121 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ------------------------------------------------------------------
+    // Authentication & Role Helpers (EcoProof)
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function claimRole() {
+      return request.auth.token.get('role', '');
+    }
+
+    function profileDocPath() {
+      return /databases/(default)/documents/users/$(request.auth.uid);
+    }
+
+    function isAdmin() {
+      // Strict authority: ONLY trust Firebase Auth custom claim for admin access.
+      // Never trust a Firestore document field for admin elevation.
+      return isSignedIn() && claimRole() == 'admin';
+    }
+
+    function isRecycler() {
+      return isSignedIn() && (
+        claimRole() == 'recycler' ||
+        (firestore.exists(profileDocPath()) &&
+         firestore.get(profileDocPath()).data.get('role', '') == 'recycler')
+      );
+    }
+
+    function batchDocPath(batchId) {
+      return /databases/(default)/documents/batches/$(batchId);
+    }
+
+    function isAssignedRecycler(batchId) {
+      return isRecycler()
+        && firestore.exists(batchDocPath(batchId))
+        && firestore.get(batchDocPath(batchId)).data.get('assignedRecyclerUid', '') == request.auth.uid;
+    }
+
+    function isBatchOwner(batchId) {
+      return isSignedIn()
+        && firestore.exists(batchDocPath(batchId))
+        && request.auth.uid in firestore.get(batchDocPath(batchId)).data.get('ownerUids', []);
+    }
+
+    function isValidEvidenceStage(stage) {
+      return stage in ['before_processing', 'in_process', 'after_processing'];
+    }
+
+    function isValidImage() {
+      return request.resource != null
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp']
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    function isValidReceiptFile() {
+      return request.resource != null
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    function hasValidEvidenceMetadata(batchId, stage) {
+      return request.resource.metadata != null
+        && request.resource.metadata.get('uploadedByUid', '') == request.auth.uid
+        && request.resource.metadata.get('batchId', '') == batchId
+        && request.resource.metadata.get('stage', '') == stage;
+    }
+
+    // ------------------------------------------------------------------
+    // Geo-tagged e-waste processing evidence photos
+    // Path: evidence/{batchId}/{stage}/{fileName}
+    // ------------------------------------------------------------------
+    match /evidence/{batchId}/{stage}/{fileName} {
+      allow read: if isAdmin()
+        || isAssignedRecycler(batchId)
+        || isBatchOwner(batchId);
+
+      // Only admins or the assigned recycler may upload evidence photos.
+      // Append-only: disallow overwriting or deleting submitted proof from clients.
+      allow create: if isValidEvidenceStage(stage)
+        && (isAdmin() || isAssignedRecycler(batchId))
+        && isValidImage()
+        && fileName.size() > 0 && fileName.size() <= 160
+        && !fileName.matches('.*\\.\\..*')
+        && hasValidEvidenceMetadata(batchId, stage);
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection receipts / recycling certificates
+    // Path: receipts/{batchId}/{fileName}
+    // ------------------------------------------------------------------
+    match /receipts/{batchId}/{fileName} {
+      allow read: if isAdmin()
+        || isAssignedRecycler(batchId)
+        || isBatchOwner(batchId);
+
+      allow create: if (isAdmin() || isAssignedRecycler(batchId))
+        && isValidReceiptFile()
+        && fileName.size() > 0 && fileName.size() <= 160
+        && !fileName.matches('.*\\.\\..*')
+        && hasValidEvidenceMetadata(batchId, 'receipt');
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Default deny everything else
+    // ------------------------------------------------------------------
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — EcoProof{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 fw-bold mb-1">
+      Welcome, {{ current_user.displayName }}
+      <span class="badge rounded-pill role-badge-{{ current_user.role }} fs-6 align-middle ms-1">{{ current_user.role | upper }}</span>
+    </h1>
+    <p class="text-muted small mb-0">
+      {% if current_user.role == 'admin' %}
+        Full platform visibility: assign recyclers, bundle batches, manage user roles, and monitor traceability.
+      {% elif current_user.role == 'recycler' %}
+        View your assigned collection requests &amp; batches, upload geo-tagged evidence photos, and issue receipts.
+      {% else %}
+        Submit e-waste pickup requests, track assigned batches, and verify recycling proof via QR codes.
+      {% endif %}
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('requests.requests_page') }}" class="btn btn-outline-success">
+      <i class="bi bi-plus-circle me-1"></i>Requests
+    </a>
+    <a href="{{ url_for('batches.batches_page') }}" class="btn btn-eco">
+      <i class="bi bi-box-seam me-1"></i>Batches
+    </a>
+  </div>
+</div>
+
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="eco-card eco-kpi p-3 h-100">
+      <div class="small text-muted">Collection Requests</div>
+      <div class="fs-2 fw-bold">{{ stats.totalRequests }}</div>
+      <div class="small text-warning">{{ stats.pendingRequests }} pending</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eco-card eco-kpi teal p-3 h-100">
+      <div class="small text-muted">Tracked Batches</div>
+      <div class="fs-2 fw-bold">{{ stats.totalBatches }}</div>
+      <div class="small text-muted">Linked to QR proof</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eco-card eco-kpi amber p-3 h-100">
+      <div class="small text-muted">Recycled Batches</div>
+      <div class="fs-2 fw-bold">{{ stats.recycledBatches }}</div>
+      <div class="small text-success">End-to-end verified</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eco-card eco-kpi slate p-3 h-100">
+      <div class="small text-muted">Total Weight</div>
+      <div class="fs-2 fw-bold">{{ stats.totalWeightKg }} <span class="fs-6 fw-normal">kg</span></div>
+      <div class="small text-muted">Logged across batches</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Recent Requests -->
+  <div class="col-lg-6">
+    <div class="eco-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">Recent Requests</h2>
+        <a href="{{ url_for('requests.requests_page') }}" class="small text-success text-decoration-none">View all &rarr;</a>
+      </div>
+      {% if requests_list %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Category</th>
+              <th>Est. kg</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for req in requests_list %}
+            <tr>
+              <td class="font-monospace small">{{ req.requestId }}</td>
+              <td class="text-capitalize">{{ req.category }}</td>
+              <td>{{ req.estimatedWeightKg }}</td>
+              <td><span class="status-pill status-{{ req.status }}">{{ req.status | replace('_', ' ') }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0">No collection requests yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Recent Batches -->
+  <div class="col-lg-6">
+    <div class="eco-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">Recent Batches</h2>
+        <a href="{{ url_for('batches.batches_page') }}" class="small text-success text-decoration-none">View all &rarr;</a>
+      </div>
+      {% if batches_list %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Batch ID</th>
+              <th>Weight</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in batches_list %}
+            <tr>
+              <td class="font-monospace small fw-semibold">{{ b.batchId }}</td>
+              <td>{{ b.collectionWeightKg }} kg</td>
+              <td><span class="status-pill status-{{ b.status }}">{{ b.status | replace('_', ' ') }}</span></td>
+              <td class="text-end">
+                <a href="{{ url_for('batches.batch_detail_page', batch_id=b.batchId) }}" class="btn btn-sm btn-outline-success">Open</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0">No batches assigned yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if current_user.role == 'admin' %}
+<div class="eco-card p-4 mt-4">
+  <h2 class="h5 fw-bold mb-1">Admin Role Management</h2>
+  <p class="small text-muted mb-3">
+    Updates both Firebase Auth custom claims and Firestore <code>users/{uid}.role</code>. Users should sign out &amp; back in to refresh their ID token claim.
+  </p>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Email / Phone</th>
+          <th>Organization</th>
+          <th>Role</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in all_users %}
+        <tr>
+          <td class="fw-semibold">{{ u.displayName }}</td>
+          <td class="small">{{ u.email or u.phoneNumber or u.uid }}</td>
+          <td class="small text-muted">{{ u.organization or '—' }}</td>
+          <td>
+            <select class="form-select form-select-sm role-select" data-uid="{{ u.uid }}" style="max-width: 130px;">
+              {% for r in ('user', 'recycler', 'admin') %}
+              <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td class="text-end">
+            <button type="button" class="btn btn-sm btn-outline-success save-role-btn" data-uid="{{ u.uid }}">Save</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if current_user.role == 'admin' %}
+<script type="module">
+  import { apiFetch, showToast } from "{{ url_for('static', filename='js/app-ui.js') }}";
+  document.querySelectorAll(".save-role-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const uid = btn.dataset.uid;
+      const select = document.querySelector(`.role-select[data-uid="${uid}"]`);
+      try {
+        await apiFetch("/api/auth/assign-role", {
+          method: "POST",
+          body: JSON.stringify({ uid, role: select.value }),
+        });
+        showToast(`Role updated to ${select.value}.`, "success");
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}
