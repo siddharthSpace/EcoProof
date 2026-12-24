@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}Collection Requests — EcoProof{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h1 class="h3 fw-bold mb-1">E-Waste Collection Requests</h1>
+    <p class="text-muted small mb-0">Role-scoped access: owners see their requests, recyclers see assigned pickups, admins manage all requests.</p>
+  </div>
+  <button class="btn btn-eco" data-bs-toggle="modal" data-bs-target="#newRequestModal">
+    <i class="bi bi-plus-lg me-1"></i>New Request
+  </button>
+</div>
+
+<div class="eco-card p-4">
+  {% if requests_list %}
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Request ID</th>
+          <th>Category</th>
+          <th>Description</th>
+          <th>Est. Weight</th>
+          <th>Recycler</th>
+          <th>Batch</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in requests_list %}
+        <tr>
+          <td class="font-monospace small fw-semibold">{{ req.requestId }}</td>
+          <td class="text-capitalize">{{ req.category }}</td>
+          <td class="small" style="max-width: 240px;">
+            {{ req.description }}
+            {% if current_user.role in ('admin', 'recycler') %}
+            <div class="text-muted"><i class="bi bi-geo-alt"></i> {{ req.pickupAddress }}</div>
+            {% endif %}
+          </td>
+          <td>{{ req.estimatedWeightKg }} kg</td>
+          <td class="small">{{ req.assignedRecyclerName or 'Unassigned' }}</td>
+          <td class="font-monospace small">
+            {% if req.batchId %}
+            <a href="{{ url_for('batches.batch_detail_page', batch_id=req.batchId) }}" class="text-success">{{ req.batchId }}</a>
+            {% else %}—{% endif %}
+          </td>
+          <td><span class="status-pill status-{{ req.status }}">{{ req.status }}</span></td>
+          <td class="text-end text-nowrap">
+            {% if current_user.role == 'admin' and req.status not in ('cancelled', 'batched') %}
+            <div class="d-inline-flex gap-1 align-items-center">
+              <select class="form-select form-select-sm assign-recycler-select" data-req-id="{{ req.requestId }}" style="max-width: 155px;">
+                <option value="">Assign recycler...</option>
+                {% for rec in recyclers %}
+                <option value="{{ rec.uid }}" {% if req.assignedRecyclerUid == rec.uid %}selected{% endif %}>{{ rec.organization or rec.displayName }}</option>
+                {% endfor %}
+              </select>
+              <button class="btn btn-sm btn-outline-success assign-recycler-btn" data-req-id="{{ req.requestId }}">Assign</button>
+            </div>
+            {% elif current_user.role == 'recycler' and req.status == 'assigned' %}
+            <button class="btn btn-sm btn-outline-primary mark-collected-btn" data-req-id="{{ req.requestId }}">Mark Collected</button>
+            {% elif current_user.role == 'user' and req.status == 'pending' %}
+            <button class="btn btn-sm btn-outline-danger cancel-req-btn" data-req-id="{{ req.requestId }}">Cancel</button>
+            {% else %}
+            <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-center py-5">
+    <i class="bi bi-inbox fs-1 text-muted"></i>
+    <p class="text-muted mt-2 mb-3">No pickup requests found for your account.</p>
+    <button class="btn btn-eco" data-bs-toggle="modal" data-bs-target="#newRequestModal">Submit First Request</button>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Create Request Modal -->
+<div class="modal fade" id="newRequestModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="create-request-form">
+        <div class="modal-header">
+          <h2 class="modal-title h5 fw-bold">Submit E-Waste Pickup Request</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="req-category" class="form-label">E-Waste Category</label>
+            <select id="req-category" class="form-select" required>
+              {% for cat in categories %}
+              <option value="{{ cat }}">{{ cat | title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label for="req-weight" class="form-label">Estimated Weight (kg)</label>
+            <input type="number" step="0.1" min="0.1" max="50000" id="req-weight" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label for="req-description" class="form-label">Items Description</label>
+            <textarea id="req-description" class="form-control" rows="3" maxlength="1000" placeholder="e.g., 4 decommissioned laptops, 2 CRT monitors, Li-ion packs" required></textarea>
+          </div>
+          <div class="mb-2">
+            <label for="req-address" class="form-label">Pickup Address (kept private, never shown on QR page)</label>
+            <input type="text" id="req-address" class="form-control" maxlength="300" placeholder="Building / Lab / Street, Pune" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="submit" class="btn btn-eco">Submit Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module">
+  import { apiFetch, showToast } from "{{ url_for('static', filename='js/app-ui.js') }}";
+
+  document.getElementById("create-request-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await apiFetch("/api/requests", {
+        method: "POST",
+        body: JSON.stringify({
+          category: document.getElementById("req-category").value,
+          estimatedWeightKg: Number(document.getElementById("req-weight").value),
+          description: document.getElementById("req-description").value.trim(),
+          pickupAddress: document.getElementById("req-address").value.trim(),
+        }),
+      });
+      showToast("Collection request submitted!", "success");
+      setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  });
+
+  document.querySelectorAll(".assign-recycler-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const reqId = btn.dataset.reqId;
+      const select = document.querySelector(`.assign-recycler-select[data-req-id="${reqId}"]`);
+      if (!select.value) {
+        showToast("Select a recycler first.", "warning");
+        return;
+      }
+      try {
+        await apiFetch(`/api/requests/${encodeURIComponent(reqId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ assignedRecyclerUid: select.value }),
+        });
+        showToast("Recycler assigned.", "success");
+        setTimeout(() => window.location.reload(), 500);
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+  });
+
+  document.querySelectorAll(".mark-collected-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await apiFetch(`/api/requests/${encodeURIComponent(btn.dataset.reqId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "collected" }),
+        });
+        showToast("Marked as collected!", "success");
+        setTimeout(() => window.location.reload(), 500);
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+  });
+
+  document.querySelectorAll(".cancel-req-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await apiFetch(`/api/requests/${encodeURIComponent(btn.dataset.reqId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "cancelled" }),
+        });
+        showToast("Request cancelled.", "info");
+        setTimeout(() => window.location.reload(), 500);
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+  });
+</script>
+{% endblock %}

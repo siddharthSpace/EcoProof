@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Recycling Batches — EcoProof{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h1 class="h3 fw-bold mb-1">Recycling Batches</h1>
+    <p class="text-muted small mb-0">Track batch custody, upload stage evidence photos, and share public QR verification codes.</p>
+  </div>
+  {% if current_user.role == 'admin' %}
+  <button class="btn btn-eco" data-bs-toggle="modal" data-bs-target="#newBatchModal">
+    <i class="bi bi-plus-lg me-1"></i>Create Batch
+  </button>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  {% if batches_list %}
+    {% for b in batches_list %}
+    <div class="col-md-6 col-lg-4">
+      <div class="eco-card p-4 h-100 d-flex flex-column">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <div class="font-monospace fw-bold text-success">{{ b.batchId }}</div>
+          <span class="status-pill status-{{ b.status }}">{{ b.status | replace('_', ' ') }}</span>
+        </div>
+        <div class="small text-muted mb-1 text-capitalize"><i class="bi bi-cpu me-1"></i>{{ b.category }}</div>
+        <div class="small mb-1"><i class="bi bi-speedometer me-1"></i><strong>{{ b.collectionWeightKg }} kg</strong> collected</div>
+        <div class="small text-muted mb-3"><i class="bi bi-building me-1"></i>{{ b.assignedRecyclerName or 'Pending Assignment' }}</div>
+
+        <div class="mt-auto d-flex gap-2">
+          <a href="{{ url_for('batches.batch_detail_page', batch_id=b.batchId) }}" class="btn btn-sm btn-eco flex-grow-1">Manage Proof</a>
+          <a href="{{ url_for('main.verify_batch', batch_id=b.batchId) }}" class="btn btn-sm btn-outline-success" title="Public QR Lookup">
+            <i class="bi bi-qr-code-scan"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="col-12">
+      <div class="eco-card p-5 text-center">
+        <i class="bi bi-box-seam fs-1 text-muted"></i>
+        <p class="text-muted mt-2 mb-0">No batches available for your role yet.</p>
+      </div>
+    </div>
+  {% endif %}
+</div>
+
+{% if current_user.role == 'admin' %}
+<div class="modal fade" id="newBatchModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <form id="create-batch-form">
+        <div class="modal-header">
+          <h2 class="modal-title h5 fw-bold">Create Recycling Batch</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="batch-id" class="form-label">Batch ID (optional auto-generate)</label>
+              <input type="text" id="batch-id" class="form-control font-monospace" placeholder="ECP-2026-0001">
+            </div>
+            <div class="col-md-6">
+              <label for="batch-category" class="form-label">Category</label>
+              <select id="batch-category" class="form-select">
+                {% for cat in categories %}
+                <option value="{{ cat }}">{{ cat | title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label for="batch-weight" class="form-label">Collection Weight (kg)</label>
+              <input type="number" step="0.1" min="0.1" max="100000" id="batch-weight" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label for="batch-recycler" class="form-label">Assign Recycler</label>
+              <select id="batch-recycler" class="form-select">
+                <option value="">Pending assignment</option>
+                {% for rec in recyclers %}
+                <option value="{{ rec.uid }}">{{ rec.organization or rec.displayName }} ({{ rec.email or rec.phoneNumber }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label">Include Collection Requests</label>
+              {% if available_requests %}
+              <div class="border rounded p-2" style="max-height: 150px; overflow-y: auto;">
+                {% for r in available_requests %}
+                <div class="form-check">
+                  <input class="form-check-input batch-req-check" type="checkbox" value="{{ r.requestId }}" id="chk-{{ r.requestId }}">
+                  <label class="form-check-label small" for="chk-{{ r.requestId }}">
+                    <span class="font-monospace">{{ r.requestId }}</span> &mdash; {{ r.category | title }}, {{ r.estimatedWeightKg }} kg
+                  </label>
+                </div>
+                {% endfor %}
+              </div>
+              {% else %}
+              <div class="small text-muted">No unbatched requests right now (you can still create a standalone batch).</div>
+              {% endif %}
+            </div>
+            <div class="col-12">
+              <label for="batch-notes" class="form-label">Internal Notes (private, hidden from QR page)</label>
+              <textarea id="batch-notes" class="form-control" rows="2" maxlength="1000"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="submit" class="btn btn-eco">Create Batch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if current_user.role == 'admin' %}
+<script type="module">
+  import { apiFetch, showToast } from "{{ url_for('static', filename='js/app-ui.js') }}";
+  document.getElementById("create-batch-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const requestIds = [...document.querySelectorAll(".batch-req-check:checked")].map((el) => el.value);
+    try {
+      const res = await apiFetch("/api/batches", {
+        method: "POST",
+        body: JSON.stringify({
+          batchId: document.getElementById("batch-id").value.trim(),
+          category: document.getElementById("batch-category").value,
+          collectionWeightKg: Number(document.getElementById("batch-weight").value),
+          assignedRecyclerUid: document.getElementById("batch-recycler").value,
+          requestIds,
+          internalNotes: document.getElementById("batch-notes").value.trim(),
+        }),
+      });
+      showToast(`Batch ${res.batch.batchId} created!`, "success");
+      setTimeout(() => { window.location.href = `/batches/${encodeURIComponent(res.batch.batchId)}`; }, 550);
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}
