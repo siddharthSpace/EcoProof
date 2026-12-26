@@ -92,7 +92,7 @@ if (!isConfigured || !auth) {
   // 1. Email / Password — Sign In
   document.getElementById("email-signin-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const email = document.getElementById("signin-email").value.trim();
+    const email = document.getElementById("signin-email").value.trim().toLowerCase();
     const password = document.getElementById("signin-password").value;
     try {
       setStatus("Signing in with Email/Password...", "info");
@@ -110,7 +110,7 @@ if (!isConfigured || !auth) {
     e.preventDefault();
     const displayName = document.getElementById("signup-name").value.trim();
     const organization = document.getElementById("signup-org").value.trim();
-    const email = document.getElementById("signup-email").value.trim();
+    const email = document.getElementById("signup-email").value.trim().toLowerCase();
     const password = document.getElementById("signup-password").value;
     try {
       setStatus("Creating your EcoProof account...", "info");

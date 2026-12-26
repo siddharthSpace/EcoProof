@@ -79,6 +79,7 @@ def verify_batch(batch_id: str):
     """Public/partner QR verification lookup — strictly PII-free via `publicBatches`."""
     fb = current_app.extensions["firebase"]
     repo = current_app.extensions["repo"]
+    clean_id = batch_id.strip().upper()
     batch = None
     error_message = None
 
@@ -86,15 +87,15 @@ def verify_batch(batch_id: str):
         error_message = "Firebase backend is not yet connected on this server."
     else:
         try:
-            batch = repo.get_public_batch(batch_id.strip().upper())
+            batch = repo.get_public_batch(clean_id)
         except Exception as exc:
             error_message = f"Unable to look up batch right now: {exc}"
 
     cfg = current_app.extensions["ecoproof_config"]
-    verify_url = f"{cfg.APP_BASE_URL}{url_for('main.verify_batch', batch_id=batch_id.strip().upper())}"
+    verify_url = f"{cfg.APP_BASE_URL}{url_for('main.verify_batch', batch_id=clean_id)}"
     return render_template(
         "verify.html",
-        batch_id=batch_id.strip().upper(),
+        batch_id=clean_id,
         batch=batch,
         verify_url=verify_url,
         error_message=error_message,
