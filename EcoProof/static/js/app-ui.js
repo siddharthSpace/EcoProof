@@ -35,9 +35,11 @@ export function escapeHtml(str) {
 
 export async function apiFetch(url, options = {}) {
   const headers = {
-    "Content-Type": "application/json",
     ...(options.headers || {}),
   };
+  if (options.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
 
   if (isConfigured && auth) {
     try {
