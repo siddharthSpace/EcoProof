@@ -29,7 +29,7 @@
 
         <div class="mt-auto d-flex gap-2">
           <a href="{{ url_for('batches.batch_detail_page', batch_id=b.batchId) }}" class="btn btn-sm btn-eco flex-grow-1">Manage Proof</a>
-          <a href="{{ url_for('main.verify_batch', batch_id=b.batchId) }}" class="btn btn-sm btn-outline-success" title="Public QR Lookup">
+          <a href="{{ url_for('main.verify_batch', batch_id=b.batchId) }}" class="btn btn-sm btn-outline-success" title="Public QR Lookup" aria-label="Open public QR lookup">
             <i class="bi bi-qr-code-scan"></i>
           </a>
         </div>
