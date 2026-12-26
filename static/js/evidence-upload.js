@@ -97,7 +97,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if (file.size <= 0 || file.size > maxEvidenceBytes) {
-      showToast(`File must be smaller than ${Math.round(maxEvidenceBytes / 1048576)} MB.`, "danger");
+      showToast(`File must not exceed ${Math.round(maxEvidenceBytes / 1048576)} MB.`, "danger");
       return;
     }
 

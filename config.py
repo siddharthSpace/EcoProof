@@ -26,6 +26,14 @@ def _as_list(value: str | None) -> List[str]:
     return [item.strip().lower() for item in value.split(",") if item.strip()]
 
 
+def _as_positive_int(value: str | None, default: int) -> int:
+    try:
+        parsed = int(value) if value is not None else default
+    except (TypeError, ValueError):
+        return default
+    return parsed if parsed > 0 else default
+
+
 @dataclass
 class Config:
     # Flask
@@ -112,7 +120,7 @@ class Config:
 
     # Uploads
     MAX_EVIDENCE_MB: int = field(
-        default_factory=lambda: int(os.getenv("MAX_EVIDENCE_MB", "10"))
+        default_factory=lambda: _as_positive_int(os.getenv("MAX_EVIDENCE_MB"), 10)
     )
 
     def firebase_web_config(self) -> Dict[str, object]:

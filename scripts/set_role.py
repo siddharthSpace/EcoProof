@@ -32,9 +32,14 @@ def main() -> int:
         print(f"ERROR: Firebase Admin SDK not initialized: {fb.init_error}", file=sys.stderr)
         return 1
 
-    user = fb.auth_client.get_user_by_email(args.email) if args.email else fb.auth_client.get_user(args.uid)
-    fb.set_user_role(user.uid, args.role)
-    print(f"Updated role for {user.uid} ({user.email or user.phone_number}) -> {args.role}")
+    try:
+        user = fb.auth_client.get_user_by_email(args.email) if args.email else fb.auth_client.get_user(args.uid)
+        fb.set_user_role(user.uid, args.role)
+    except Exception as exc:
+        print(f"ERROR: Unable to update user role: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Updated role for {user.uid} ({user.email or user.phone_number or user.uid}) -> {args.role}")
     print("Note: The user must sign out and back in (or refresh their ID token) to receive the new claim.")
     return 0
 
