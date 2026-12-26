@@ -127,6 +127,9 @@
 
   document.getElementById("create-request-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitButton = e.currentTarget.querySelector('button[type="submit"]');
+    if (submitButton?.disabled) return;
+    if (submitButton) submitButton.disabled = true;
     try {
       await apiFetch("/api/requests", {
         method: "POST",
@@ -140,6 +143,7 @@
       showToast("Collection request submitted!", "success");
       setTimeout(() => window.location.reload(), 500);
     } catch (err) {
+      if (submitButton) submitButton.disabled = false;
       showToast(err.message, "danger");
     }
   });
