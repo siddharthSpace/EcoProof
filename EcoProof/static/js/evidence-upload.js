@@ -103,6 +103,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     submitBtn.disabled = true;
     progressWrap.classList.remove("d-none");
+    progressBar.classList.remove("bg-danger");
     progressBar.style.width = "5%";
     progressBar.textContent = "Preparing...";
 
