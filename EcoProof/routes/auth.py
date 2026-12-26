@@ -77,10 +77,11 @@ def logout():
     """Clear the HttpOnly Firebase session cookie and optionally revoke refresh tokens."""
     fb = current_app.extensions["firebase"]
     cookie = request.cookies.get(current_app.config["SESSION_COOKIE_NAME"])
+    data = request.get_json(silent=True) or {}
     if fb and fb.available and cookie:
         try:
             decoded = fb.verify_session_cookie(cookie)
-            if request.get_json(silent=True) and request.get_json(silent=True).get("revokeAll"):
+            if data.get("revokeAll"):
                 fb.revoke_refresh_tokens(decoded["uid"])
         except Exception:
             pass
