@@ -86,6 +86,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const stage = stageSelect.value;
     const file = fileInput.files?.[0];
+    if (!stage) {
+      showToast("Please choose an evidence stage.", "warning");
+      return;
+    }
     if (!file) {
       showToast("Please select an image or receipt file.", "warning");
       return;
