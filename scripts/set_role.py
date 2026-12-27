@@ -25,6 +25,10 @@ def main() -> int:
     group.add_argument("--uid", help="Firebase user UID")
     parser.add_argument("--role", required=True, choices=sorted(VALID_ROLES))
     args = parser.parse_args()
+    email = args.email.strip() if args.email else None
+    uid = args.uid.strip() if args.uid else None
+    if not email and not uid:
+        parser.error("--email and --uid cannot be blank.")
 
     cfg = Config()
     fb = FirebaseAdminService(cfg)
@@ -33,7 +37,7 @@ def main() -> int:
         return 1
 
     try:
-        user = fb.auth_client.get_user_by_email(args.email) if args.email else fb.auth_client.get_user(args.uid)
+        user = fb.auth_client.get_user_by_email(email) if email else fb.auth_client.get_user(uid)
         fb.set_user_role(user.uid, args.role)
     except Exception as exc:
         print(f"ERROR: Unable to update user role: {exc}", file=sys.stderr)
