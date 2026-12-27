@@ -8,6 +8,11 @@ import qrcode
 
 def generate_qr_png_bytes(target_url: str, box_size: int = 8, border: int = 2) -> bytes:
     """Return PNG bytes encoding `target_url`."""
+    if not isinstance(target_url, str) or not target_url.strip():
+        raise ValueError("QR target URL must be a non-empty string.")
+    if box_size < 1 or border < 0:
+        raise ValueError("QR box size must be positive and border cannot be negative.")
+
     qr = qrcode.QRCode(
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_M,

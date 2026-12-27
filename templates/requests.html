@@ -46,7 +46,7 @@
             <a href="{{ url_for('batches.batch_detail_page', batch_id=req.batchId) }}" class="text-success">{{ req.batchId }}</a>
             {% else %}—{% endif %}
           </td>
-          <td><span class="status-pill status-{{ req.status }}">{{ req.status }}</span></td>
+          <td><span class="status-pill status-{{ req.status }}">{{ req.status | replace('_', ' ') }}</span></td>
           <td class="text-end text-nowrap">
             {% if current_user.role == 'admin' and req.status not in ('cancelled', 'batched') %}
             <div class="d-inline-flex gap-1 align-items-center">

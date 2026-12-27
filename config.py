@@ -39,7 +39,7 @@ class Config:
     # Flask
     ENV: str = field(default_factory=lambda: os.getenv("FLASK_ENV", "development"))
     DEBUG: bool = field(default_factory=lambda: _as_bool(os.getenv("FLASK_DEBUG"), True))
-    PORT: int = field(default_factory=lambda: int(os.getenv("PORT", "5000")))
+    PORT: int = field(default_factory=lambda: _as_positive_int(os.getenv("PORT"), 5000))
     SECRET_KEY: str = field(
         default_factory=lambda: os.getenv("SECRET_KEY") or secrets.token_hex(32)
     )
@@ -113,7 +113,7 @@ class Config:
         default_factory=lambda: _as_bool(os.getenv("MYSQL_ENABLED"), False)
     )
     MYSQL_HOST: str = field(default_factory=lambda: os.getenv("MYSQL_HOST", "127.0.0.1"))
-    MYSQL_PORT: int = field(default_factory=lambda: int(os.getenv("MYSQL_PORT", "3306")))
+    MYSQL_PORT: int = field(default_factory=lambda: _as_positive_int(os.getenv("MYSQL_PORT"), 3306))
     MYSQL_USER: str = field(default_factory=lambda: os.getenv("MYSQL_USER", "ecoproof_user"))
     MYSQL_PASSWORD: str = field(default_factory=lambda: os.getenv("MYSQL_PASSWORD", ""))
     MYSQL_DATABASE: str = field(default_factory=lambda: os.getenv("MYSQL_DATABASE", "ecoproof_db"))
