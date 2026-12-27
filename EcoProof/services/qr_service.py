@@ -19,4 +19,6 @@ def generate_qr_png_bytes(target_url: str, box_size: int = 8, border: int = 2) -
     img = qr.make_image(fill_color="#14532d", back_color="#ffffff")
     buffer = io.BytesIO()
     img.save(buffer, format="PNG")
-    return buffer.getvalue()
+    png_bytes = buffer.getvalue()
+    buffer.close()
+    return png_bytes
