@@ -127,6 +127,12 @@
 
   document.getElementById("create-request-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const description = document.getElementById("req-description").value.trim();
+    const pickupAddress = document.getElementById("req-address").value.trim();
+    if (!description || !pickupAddress) {
+      showToast("Description and pickup address are required.", "warning");
+      return;
+    }
     const submitButton = e.currentTarget.querySelector('button[type="submit"]');
     if (submitButton?.disabled) return;
     if (submitButton) submitButton.disabled = true;
@@ -136,8 +142,8 @@
         body: JSON.stringify({
           category: document.getElementById("req-category").value,
           estimatedWeightKg: Number(document.getElementById("req-weight").value),
-          description: document.getElementById("req-description").value.trim(),
-          pickupAddress: document.getElementById("req-address").value.trim(),
+          description,
+          pickupAddress,
         }),
       });
       showToast("Collection request submitted!", "success");
