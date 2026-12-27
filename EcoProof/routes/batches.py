@@ -103,8 +103,9 @@ def api_update_batch(batch_id: str):
 def api_attach_evidence(batch_id: str):
     repo = current_app.extensions["repo"]
     data = request.get_json(silent=True) or {}
+    clean_id = batch_id.strip().upper()
     try:
-        attached = repo.attach_evidence(g.user, batch_id.strip().upper(), data)
+        attached = repo.attach_evidence(g.user, clean_id, data)
     except LookupError as exc:
         return jsonify({"error": "not_found", "message": str(exc)}), 404
     except PermissionError as exc:
