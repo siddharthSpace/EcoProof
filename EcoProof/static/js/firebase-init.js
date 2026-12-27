@@ -16,7 +16,7 @@ let storage = null;
 
 function parseHostPort(raw, fallbackHost, fallbackPort) {
   if (!raw || typeof raw !== "string") return [fallbackHost, fallbackPort];
-  const [host, portStr] = raw.split(":");
+  const [host, portStr] = raw.trim().split(":");
   return [host || fallbackHost, Number(portStr) || fallbackPort];
 }
 
