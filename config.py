@@ -34,6 +34,9 @@ def _as_positive_int(value: str | None, default: int) -> int:
     return parsed if parsed > 0 else default
 
 
+def _as_base_url(value: str | None) -> str:
+    return (value or "").strip().rstrip("/") or "http://localhost:5000"
+
 @dataclass
 class Config:
     # Flask
@@ -50,7 +53,7 @@ class Config:
     SESSION_COOKIE_SAMESITE: str = "Lax"
     SESSION_COOKIE_NAME: str = "ecoproof_session"
     APP_BASE_URL: str = field(
-        default_factory=lambda: os.getenv("APP_BASE_URL", "http://localhost:5000").rstrip("/")
+        default_factory=lambda: _as_base_url(os.getenv("APP_BASE_URL"))
     )
 
     # Firebase Project & Web Client Config (injected safely into templates from env)
