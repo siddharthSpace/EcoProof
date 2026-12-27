@@ -86,8 +86,9 @@ def api_create_batch():
 def api_update_batch(batch_id: str):
     repo = current_app.extensions["repo"]
     data = request.get_json(silent=True) or {}
+    clean_id = batch_id.strip().upper()
     try:
-        updated = repo.update_batch(g.user, batch_id.strip().upper(), data)
+        updated = repo.update_batch(g.user, clean_id, data)
     except LookupError as exc:
         return jsonify({"error": "not_found", "message": str(exc)}), 404
     except PermissionError as exc:
