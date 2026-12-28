@@ -76,7 +76,7 @@ class MySQLSyncAdapter:
                 profile.get("uid"),
                 profile.get("email") or None,
                 profile.get("phoneNumber") or None,
-                profile.get("displayName") or "EcoProof Member",
+                (profile.get("displayName") or "EcoProof Member").strip(),
                 profile.get("role") or "user",
                 profile.get("organization") or None,
             ),
