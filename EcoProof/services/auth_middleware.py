@@ -17,7 +17,7 @@ def _wants_json() -> bool:
 
 def _extract_bearer_token() -> Optional[str]:
     auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
+    if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
         return token or None
     return None
