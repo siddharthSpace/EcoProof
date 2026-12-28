@@ -49,8 +49,9 @@ def api_create_request():
 def api_update_request(request_id: str):
     repo = current_app.extensions["repo"]
     data = request.get_json(silent=True) or {}
+    clean_id = request_id.strip()
     try:
-        updated = repo.update_request(g.user, request_id, data)
+        updated = repo.update_request(g.user, clean_id, data)
     except LookupError as exc:
         return jsonify({"error": "not_found", "message": str(exc)}), 404
     except PermissionError as exc:

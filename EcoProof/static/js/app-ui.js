@@ -61,7 +61,7 @@ export async function apiFetch(url, options = {}) {
     headers,
   });
 
-  const data = await response.json().catch(() => ({}));
+  const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.message || data.error || `Request failed (${response.status})`);
   }
