@@ -36,7 +36,8 @@ BATCH_ID_RE = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
 
 def serialize_ts(value: Any) -> str:
     if isinstance(value, datetime):
-        return value.astimezone(timezone.utc).isoformat()
+        normalized = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+        return normalized.astimezone(timezone.utc).isoformat()
     if value is None:
         return ""
     return str(value)
