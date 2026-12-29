@@ -131,7 +131,10 @@ class EcoProofRepository:
         if not pickup_address or len(pickup_address) > 300:
             raise ValueError("Pickup address must be 1–300 characters.")
 
-        weight = float(payload.get("estimatedWeightKg") or 0)
+        try:
+            weight = float(payload.get("estimatedWeightKg") or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Estimated weight must be a number.") from exc
         if weight <= 0 or weight > 50000:
             raise ValueError("Estimated weight must be between 0.01 and 50,000 kg.")
 
