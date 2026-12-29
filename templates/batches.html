@@ -59,7 +59,7 @@
           <div class="row g-3">
             <div class="col-md-6">
               <label for="batch-id" class="form-label">Batch ID (optional auto-generate)</label>
-              <input type="text" id="batch-id" class="form-control font-monospace" placeholder="ECP-2026-0001">
+              <input type="text" id="batch-id" class="form-control font-monospace" placeholder="ECP-2026-0001" maxlength="40" pattern="[A-Za-z0-9_-]{3,40}" title="Use 3–40 letters, numbers, underscores, or hyphens.">
             </div>
             <div class="col-md-6">
               <label for="batch-category" class="form-label">Category</label>
