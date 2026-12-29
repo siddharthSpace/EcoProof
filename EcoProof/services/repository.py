@@ -266,7 +266,10 @@ class EcoProofRepository:
         if category not in CATEGORIES:
             raise ValueError(f"Unsupported category '{category}'.")
 
-        weight = float(payload.get("collectionWeightKg") or 0)
+        try:
+            weight = float(payload.get("collectionWeightKg") or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Collection weight must be a number.") from exc
         if weight <= 0 or weight > 100000:
             raise ValueError("Collection weight must be between 0.01 and 100,000 kg.")
 
