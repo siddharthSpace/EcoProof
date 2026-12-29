@@ -194,6 +194,10 @@ if (!isConfigured || !auth) {
     }
     const otp = document.getElementById("phone-otp-code").value.trim();
     const displayName = document.getElementById("phone-display-name").value.trim();
+    if (!/^\d{6}$/.test(otp)) {
+      setStatus("Enter the 6-digit verification code.", "warning");
+      return;
+    }
     try {
       setStatus("Verifying OTP code...", "info");
       const result = await phoneConfirmationResult.confirm(otp);
